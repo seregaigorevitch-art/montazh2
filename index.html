@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Учет Монтажа: Щиты + Ножки</title>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary: #6366f1; --bg: #f8fafc; --card: #ffffff; --dark: #0f172a;
+            --evgeny: #ec4899; --aleksey: #3b82f6; --sergey: #10b981; --empty: #cbd5e1;
+        }
+        * { box-sizing: border-box; font-family: 'Inter', sans-serif; transition: all 0.2s ease; }
+        body { background: var(--bg); margin: 0; color: var(--dark); padding-bottom: 100px; }
+        header { 
+            background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(12px);
+            position: sticky; top: 0; z-index: 1000; padding: 15px 20px; border-bottom: 1px solid #e2e8f0;
+        }
+        .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .brand { font-weight: 900; font-size: 1.1rem; color: var(--dark); }
+        .btn-report { background: #f1f5f9; border: 1px solid #e2e8f0; padding: 8px 15px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+        
+        .team-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 15px; background: #f1f5f9; padding: 10px; border-radius: 16px; }
+        .stat-box { text-align: center; padding: 10px 4px; border-radius: 12px; background: white; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+        .stat-box .name { font-size: 12px; font-weight: 800; color: #475569; }
+        .stat-box .num { font-size: 1.1rem; font-weight: 900; margin: 4px 0; white-space: nowrap; }
+        .stat-box .sub-count { font-size: 10px; font-weight: 600; color: #64748b; background: #f1f5f9; padding: 3px; border-radius: 6px; display: block; margin-top: 2px; }
+        
+        .stat-evgeny { border-top: 4px solid var(--evgeny); } .stat-evgeny .num { color: var(--evgeny); }
+        .stat-aleksey { border-top: 4px solid var(--aleksey); } .stat-aleksey .num { color: var(--aleksey); }
+        .stat-sergey { border-top: 4px solid var(--sergey); } .stat-sergey .num { color: var(--sergey); }
+
+        .stats-row { display: flex; overflow-x: auto; gap: 8px; padding-bottom: 5px; scrollbar-width: none; }
+        .floor-pill { padding: 10px 18px; border-radius: 14px; background: white; border: 1px solid #e2e8f0; cursor: pointer; white-space: nowrap; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+        .floor-pill.active { background: var(--dark); color: white; border-color: var(--dark); }
+        
+        .container { max-width: 800px; margin: 20px auto; padding: 0 15px; }
+        
+        .room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 15px; }
+        .room-card { background: var(--card); border-radius: 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); border: 1px solid #e2e8f0; overflow: hidden; display: flex; flex-direction: column; border-top: 5px solid #e2e8f0; }
+        .card-header { padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f8fafc; background: #fcfcfc; }
+        .room-tag { font-weight: 900; font-size: 1.15rem; }
+        
+        .card-body { padding: 15px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+        
+        .work-section { background: #f8fafc; padding: 8px; border-radius: 14px; border: 1px solid #f1f5f9; }
+        .section-title { font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 6px; display: flex; justify-content: space-between; padding: 0 4px; }
+        
+        .worker-selector { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+        .w-btn { border: 1px solid #e2e8f0; padding: 6px; border-radius: 8px; font-size: 10px; font-weight: 700; cursor: pointer; background: white; color: #64748b; text-align: center; }
+        .w-btn.active.b0 { background: #64748b; color: white; border-color: #64748b; }
+        .w-btn.active.b1 { background: var(--evgeny); color: white; border-color: var(--evgeny); }
+        .w-btn.active.b2 { background: var(--aleksey); color: white; border-color: var(--aleksey); }
+        .w-btn.active.b3 { background: var(--sergey); color: white; border-color: var(--sergey); }
+
+        .note-input { width: 100%; border: 1px solid #e2e8f0; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: #fdfdfd; outline: none; }
+        .note-input:focus { border-color: var(--primary); background: #fff; }
+        .note-input:disabled { background: #f1f5f9; border-color: transparent; color: #64748b; cursor: not-allowed; }
+
+        /* ИСПРАВЛЕННЫЙ БЛОК ФОТО: ТЕМНЫЙ ФОН И ПОЛНОЕ ВМЕЩЕНИЕ ИЗОБРАЖЕНИЯ */
+        .photo-container { position: relative; width: 100%; height: 130px; background: #1e293b; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 1px dashed #cbd5e1; }
+        .photo-img { width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+        .photo-placeholder { color: #94a3b8; font-size: 12px; text-align: center; cursor: pointer; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #f1f5f9; }
+        .file-input { display: none; }
+        .del-photo { position: absolute; top: 5px; right: 5px; background: rgba(239, 68, 68, 0.95); color: white; border: none; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; font-weight: bold; font-size: 12px; display: flex; align-items: center; justify-content: center; z-index: 10; }
+
+        .fab { position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%); padding: 16px 35px; border-radius: 50px; background: var(--dark); color: white; border: none; font-weight: 700; cursor: pointer; z-index: 1000; box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+        .modal { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+        .modal-content { background: white; margin: 10% auto; padding: 25px; border-radius: 24px; width: 95%; max-width: 500px; }
+        .report-text { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 15px; white-space: pre-wrap; max-height: 300px; overflow-y: auto; margin: 15px 0; font-size: 12px; font-family: monospace; line-height: 1.4; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-top">
+        <div class="brand">🛠 УЧЕТ: ЩИТЫ + НОЖКИ</div>
+        <button class="btn-report" onclick="showReport()">📋 ПОЛНЫЙ ОТЧЕТ</button>
+    </div>
+    
+    <div class="team-stats">
+        <div class="stat-box stat-evgeny">
+            <div class="name">Евгений</div>
+            <div class="num" id="money1">0 ₽</div>
+            <div class="sub-count" id="counts1">0 ном / 0 нож</div>
+        </div>
+        <div class="stat-box stat-aleksey">
+            <div class="name">Алексей</div>
+            <div class="num" id="money2">0 ₽</div>
+            <div class="sub-count" id="counts2">0 ном / 0 нож</div>
+        </div>
+        <div class="stat-box stat-sergey">
+            <div class="name">Сергей</div>
+            <div class="num" id="money3">0 ₽</div>
+            <div class="sub-count" id="counts3">0 ном / 0 нож</div>
+        </div>
+    </div>
+
+    <div class="stats-row" id="floorStats"></div>
+</header>
+
+<div class="container">
+    <div class="room-grid" id="roomGrid"></div>
+</div>
+
+<div id="reportModal" class="modal">
+    <div class="modal-content">
+        <h2 style="margin:0 0 5px 0; font-size:1.3rem;">Сводный отчет по зарплате</h2>
+        <div class="report-text" id="reportArea"></div>
+        <div style="display:flex; gap:10px">
+            <button style="flex:1; background: #6366f1; color:white; border:none; padding:12px; border-radius:14px; font-weight:700; cursor:pointer;" onclick="copyReport()">Копировать</button>
+            <button style="flex:1; background:#94a3b8; color:white; border:none; padding:12px; border-radius:14px; font-weight:700; cursor:pointer;" onclick="document.getElementById('reportModal').style.display='none'">Закрыть</button>
+        </div>
+    </div>
+</div>
+
+<button class="fab" onclick="askAccess()" id="lockBtn">🔒 Режим просмотра</button>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDaozobSoa1EaXK8_3kRP8zw0wJIsIJI0M",
+        authDomain: "hotelcontrol-a5bd0.firebaseapp.com",
+        projectId: "hotelcontrol-a5bd0",
+        storageBucket: "hotelcontrol-a5bd0.firebasestorage.app",
+        messagingSenderId: "301848830123",
+        appId: "1:301848830123:web:555460ce3110558d64d7ee",
+        databaseURL: "https://hotelcontrol-a5bd0-default-rtdb.europe-west1.firebasedatabase.app/"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database().ref('hotel_shields_and_legs_v1');
+
+    let localData = {}, isEditMode = false, currentFilter = '1';
+    
+    const config = {
+        1: [1,2,3,4,5,6,7,8,9,10,11,12,13],
+        2: [14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,"14А","25А"],
+        3: [32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,"32А","43А"],
+        4: [48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,"48А","59А"],
+        5: [64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,"64А","75А"],
+        6: [80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,"80А","91А"],
+        7: [96,97,98,99,100,101,102,103,104,110,111,"96А","106А"],
+        8: [112,113,114,115,116,117,118,119,120,121,127,"112А"],
+        9: [128,129,130,131,132,133,134,135,136,137,143,"128А"]
+    };
+
+    const special8Panels = {
+        1: [6, 7], 2: [25, "25А", 31], 3: [42, 47],
+        4: [58, 63], 5: [74, 79], 6: [90, 95], 7: [106]
+    };
+
+    const PRICE_PER_PANEL = 125;
+    const LEGS_PER_ROOM = 5;
+    const PRICE_PER_LEG = 20;
+    const LEGS_COST_ROOM = LEGS_PER_ROOM * PRICE_PER_LEG;
+
+    const workers = { 0: "Свободно", 1: "Евгений", 2: "Алексей", 3: "Сергей" };
+
+    function getPanelsCount(floor, room) {
+        let roomStr = String(room).toUpperCase();
+        if (special8Panels[floor]) {
+            let match = special8Panels[floor].some(r => String(r).toUpperCase() === roomStr);
+            if (match) return 8;
+        }
+        return 6;
+    }
+
+    db.on('value', snap => { 
+        localData = snap.val() || {}; 
+        renderAll(); 
+    });
+
+    function renderAll() {
+        renderFloorTabs();
+        calculateAllStats();
+        renderRooms();
+    }
+
+    function renderFloorTabs() {
+        const bar = document.getElementById('floorStats');
+        bar.innerHTML = '';
+        for(let i=1; i<=9; i++) {
+            let totalInConfig = config[i].length;
+            let doneCount = 0;
+            config[i].forEach(r => {
+                if(localData[r] && localData[r].worker && localData[r].worker != 0) doneCount++;
+            });
+
+            const div = document.createElement('div');
+            div.className = `floor-pill ${currentFilter==i?'active':''}`;
+            div.innerHTML = `<span>${i} эт</span> <span style="background:rgba(0,0,0,0.06);padding:2px 6px;border-radius:6px;font-size:10px">${doneCount}/${totalInConfig}</span>`;
+            div.onclick = () => { currentFilter = i; renderAll(); };
+            bar.appendChild(div);
+        }
+    }
+
+    function calculateAllStats() {
+        let stats = {
+            1: { money: 0, rooms: 0, legs: 0 },
+            2: { money: 0, rooms: 0, legs: 0 },
+            3: { money: 0, rooms: 0, legs: 0 }
+        };
+        
+        for (let f = 1; f <= 9; f++) {
+            config[f].forEach(room => {
+                const data = localData[room];
+                if (data) {
+                    if (data.worker && data.worker != 0) {
+                        let pCount = getPanelsCount(f, room);
+                        stats[data.worker].money += (pCount * PRICE_PER_PANEL);
+                        stats[data.worker].rooms++;
+                    }
+                    if (data.legs_worker && data.legs_worker != 0) {
+                        stats[data.legs_worker].money += LEGS_COST_ROOM;
+                        stats[data.legs_worker].legs++;
+                    }
+                }
+            });
+        }
+        
+        for(let id = 1; id <= 3; id++) {
+            document.getElementById(`money${id}`).innerText = stats[id].money.toLocaleString() + ' ₽';
+            document.getElementById(`counts${id}`).innerText = `${stats[id].rooms} ном / ${stats[id].legs} нож`;
+        }
+    }
+
+    function renderRooms() {
+        const container = document.getElementById('roomGrid');
+        container.innerHTML = '';
+        
+        const currentRooms = config[currentFilter] || [];
+        
+        currentRooms.forEach(room => {
+            const data = localData[room] || { worker: 0, legs_worker: 0, note: '', photo: '' };
+            const card = document.createElement('div'); 
+            card.className = 'room-card';
+            
+            let pCount = getPanelsCount(currentFilter, room);
+            let panelsCost = pCount * PRICE_PER_PANEL;
+
+            card.innerHTML = `
+                <div class="card-header">
+                    <div class="room-tag">№ ${room}</div>
+                    <div style="font-size:10px; font-weight:700; color:#64748b; text-align:right">
+                        Щиты: ${pCount}п (${panelsCost}₽)<br>Ножки: 5ш (${LEGS_COST_ROOM}₽)
+                    </div>
+                </div>
+                <div class="card-body">
+                    
+                    <div class="work-section">
+                        <div class="section-title">
+                            <span>⚡ ПРИКРОВАТНЫЕ ЩИТЫ</span>
+                            <span style="color:var(--primary)">${data.worker != 0 ? 'Готово' : 'Ожидание'}</span>
+                        </div>
+                        <div class="worker-selector">
+                            <button class="w-btn b0 ${data.worker==0?'active':''}" onclick="setWork('${room}', 'worker', 0)">Свободно</button>
+                            <button class="w-btn b1 ${data.worker==1?'active':''}" onclick="setWork('${room}', 'worker', 1)">Евгений</button>
+                            <button class="w-btn b2 ${data.worker==2?'active':''}" onclick="setWork('${room}', 'worker', 2)">Алексей</button>
+                            <button class="w-btn b3 ${data.worker==3?'active':''}" onclick="setWork('${room}', 'worker', 3)">Сергей</button>
+                        </div>
+                    </div>
+
+                    <div class="work-section">
+                        <div class="section-title">
+                            <span>🛏 НОЖКИ КРОВАТИ (5 шт)</span>
+                            <span style="color:var(--primary)">${data.legs_worker != 0 ? 'Готово' : 'Ожидание'}</span>
+                        </div>
+                        <div class="worker-selector">
+                            <button class="w-btn b0 ${data.legs_worker==0?'active':''}" onclick="setWork('${room}', 'legs_worker', 0)">Свободно</button>
+                            <button class="w-btn b1 ${data.legs_worker==1?'active':''}" onclick="setWork('${room}', 'legs_worker', 1)">Евгений</button>
+                            <button class="w-btn b2 ${data.legs_worker==2?'active':''}" onclick="setWork('${room}', 'legs_worker', 2)">Алексей</button>
+                            <button class="w-btn b3 ${data.legs_worker==3?'active':''}" onclick="setWork('${room}', 'legs_worker', 3)">Сергей</button>
+                        </div>
+                    </div>
+                    
+                    <input type="text" class="note-input" ${!isEditMode?'disabled':''} 
+                        placeholder="${isEditMode ? 'Добавить примечание...' : 'Нет заметок'}" 
+                        value="${data.note || ''}" 
+                        onchange="saveNote('${room}', this.value)">
+                    
+                    <div class="photo-container">
+                        ${data.photo ? `
+                            <img src="${data.photo}" class="photo-img" onclick="window.open('${data.photo}', '_blank')">
+                            ${isEditMode ? `<button class="del-photo" onclick="deletePhoto('${room}')">&times;</button>` : ''}
+                        ` : `
+                            <label class="photo-placeholder" style="${isEditMode ? 'cursor:pointer' : 'cursor:default'}">
+                                📷 ${isEditMode ? 'Сделать/выбрать фото' : 'Нет фотографии'}
+                                ${isEditMode ? `<input type="file" class="file-input" accept="image/*" onchange="uploadPhoto('${room}', this)">` : ''}
+                            </label>
+                        `}
+                    </div>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    function setWork(room, field, workerId) {
+        if(!isEditMode) return alert("Сначала включите «Режим правки» внизу экрана!");
+        db.child(room).child(field).set(workerId);
+    }
+
+    function saveNote(room, text) {
+        if(!isEditMode) return;
+        db.child(room).child('note').set(text);
+    }
+
+    function uploadPhoto(room, input) {
+        if(!isEditMode) return;
+        if (!input.files || !input.files[0]) return;
+        
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.src = e.target.result;
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                const MAX_WIDTH = 600; 
+                const scaleSize = MAX_WIDTH / img.width;
+                canvas.width = MAX_WIDTH;
+                canvas.height = img.height * scaleSize;
+                
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                
+                const compressedUrl = canvas.toDataURL("image/jpeg", 0.65); 
+                db.child(room).child('photo').set(compressedUrl);
+            }
+        };
+        reader.readAsDataURL(input.files[0]);
+    }
+
+    function deletePhoto(room) {
+        if(!isEditMode) return;
+        if(confirm("Удалить фото щита?")) {
+            db.child(room).child('photo').remove();
+        }
+    }
+
+    function askAccess() {
+        if(!isEditMode) {
+            let pass = prompt("Код доступа для внесения изменений:");
+            if(pass === "0000") {
+                isEditMode = true;
+            } else if(pass !== null) {
+                alert("Неверный код!");
+            }
+        } else {
+            isEditMode = false;
+        }
+        
+        document.getElementById('lockBtn').innerText = isEditMode ? "🔓 Режим правки ВКЛ" : "🔒 Режим просмотра";
+        document.getElementById('lockBtn').style.background = isEditMode ? "#10b981" : "#0f172a";
+        renderAll();
+    }
+
+    function showReport() {
+        let rep = "ФИНАНСОВЫЙ +ОБЪЕМНЫЙ ОТЧЕТ ПО ОБЪЕКТУ\n";
+        rep += "Тариф щитов: 1п = 125₽ | Тариф ножек: 5ш = 100₽\n";
+        rep += "=========================================\n\n";
+        
+        let stats = {
+            1: { p_rooms: 0, l_rooms: 0, cash: 0 },
+            2: { p_rooms: 0, l_rooms: 0, cash: 0 },
+            3: { p_rooms: 0, l_rooms: 0, cash: 0 }
+        };
+
+        let detailedText = "";
+
+        for(let i=1; i<=9; i++) {
+            let floorText = "";
+            config[i].forEach(room => {
+                const data = localData[room];
+                if(data) {
+                    let rLine = "";
+                    if(data.worker && data.worker != 0) {
+                        let pCount = getPanelsCount(i, room);
+                        let pCash = pCount * PRICE_PER_PANEL;
+                        stats[data.worker].cash += pCash;
+                        stats[data.worker].p_rooms++;
+                        rLine += `Щиты: ${workers[data.worker]} (${pCount}п); `;
+                    }
+                    if(data.legs_worker && data.legs_worker != 0) {
+                        stats[data.legs_worker].cash += LEGS_COST_ROOM;
+                        stats[data.legs_worker].l_rooms++;
+                        rLine += `Ножки: ${workers[data.legs_worker]};`;
+                    }
+                    
+                    if(rLine) {
+                        let noteText = data.note ? ` [Прим: ${data.note}]` : "";
+                        floorText += `  • №${room} -> ${rLine}${noteText}\n`;
+                    }
+                }
+            });
+            if(floorText) {
+                detailedText += `ЭТАЖ ${i}:\n${floorText}\n`;
+            }
+        }
+        
+        let headerStats = "ОБЩИЙ БАЛАНС БРИГАД:\n\n";
+        for (let id = 1; id <= 3; id++) {
+            headerStats += `${workers[id]}:\n`;
+            headerStats += `  💰 Заработано всего: ${stats[id].cash.toLocaleString()} ₽\n`;
+            headerStats += `  ⚡ Смонтировано щитов: в ${stats[id].p_rooms} номерах\n`;
+            headerStats += `  🛏 Поставлено ножек: в ${stats[id].l_rooms} номерах\n`;
+            headerStats += `-----------------------------------------\n`;
+        }
+
+        document.getElementById('reportArea').innerText = headerStats + detailedText;
+        document.getElementById('reportModal').style.display = "block";
+    }
+
+    function copyReport() {
+        navigator.clipboard.writeText(document.getElementById('reportArea').innerText).then(() => alert("Полный отчет скопирован в буфер!"));
+    }
+</script>
+</body>
+</html>
